@@ -1,0 +1,661 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Wolf Chatting App - Secure P2P Rooms</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+        .custom-scrollbar::-webkit-scrollbar { width: 8px; }
+        .custom-scrollbar::-webkit-scrollbar-track { background: #1f2937; }
+        .custom-scrollbar::-webkit-scrollbar-thumb { background: #4b5563; border-radius: 4px; }
+        .custom-scrollbar::-webkit-scrollbar-thumb:hover { background: #6b7280; }
+        .hidden { display: none; }
+    </style>
+</head>
+<body class="bg-gray-900 text-gray-200 flex items-center justify-center min-h-screen p-4">
+
+    <!-- Initial Setup Screen -->
+    <div id="setupScreen" class="w-full max-w-md mx-auto bg-gray-800 rounded-2xl shadow-2xl p-8 space-y-6">
+        <h1 class="text-3xl font-bold text-center text-violet-400">Welcome to Wolf Chatting App</h1>
+        <div>
+            <label for="userNameInput" class="block text-sm font-medium text-gray-300 mb-2">Your Name</label>
+            <input type="text" id="userNameInput" placeholder="Enter your name" class="w-full bg-gray-700 border border-gray-600 rounded-lg py-2 px-3 focus:outline-none focus:ring-2 focus:ring-violet-500">
+        </div>
+        
+        <div class="flex space-x-4">
+            <button id="showCreateRoomBtn" class="flex-1 bg-violet-600 hover:bg-violet-700 text-white font-semibold py-2 px-4 rounded-lg transition-all">Create Room</button>
+            <button id="showJoinRoomBtn" class="flex-1 bg-gray-600 hover:bg-gray-700 text-white font-semibold py-2 px-4 rounded-lg transition-all">Join Room</button>
+        </div>
+
+        <!-- Create Room Form -->
+        <div id="createRoomForm" class="hidden space-y-4 pt-4 border-t border-gray-700">
+            <h2 class="text-xl font-semibold text-center">Create a New Room</h2>
+            <div>
+                <label for="roomNameInput" class="block text-sm font-medium text-gray-300 mb-2">Room Name</label>
+                <input type="text" id="roomNameInput" placeholder="e.g., project-alpha-room" class="w-full bg-gray-700 border border-gray-600 rounded-lg py-2 px-3 focus:outline-none focus:ring-2 focus:ring-violet-500">
+            </div>
+            <div>
+                <label for="roomKeyInput" class="block text-sm font-medium text-gray-300 mb-2">Room Key (Password)</label>
+                <input type="password" id="roomKeyInput" placeholder="Set a password for the room" class="w-full bg-gray-700 border border-gray-600 rounded-lg py-2 px-3 focus:outline-none focus:ring-2 focus:ring-violet-500">
+            </div>
+             <div>
+                <label for="maxEntriesInput" class="block text-sm font-medium text-gray-300 mb-2">Max Participants</label>
+                <input type="number" id="maxEntriesInput" value="8" min="2" max="20" class="w-full bg-gray-700 border border-gray-600 rounded-lg py-2 px-3 focus:outline-none focus:ring-2 focus:ring-violet-500">
+            </div>
+            <button id="createRoomBtn" class="w-full bg-green-600 hover:bg-green-700 text-white font-bold py-3 rounded-lg">Create & Enter</button>
+        </div>
+
+        <!-- Join Room Form -->
+        <div id="joinRoomForm" class="hidden space-y-4 pt-4 border-t border-gray-700">
+            <h2 class="text-xl font-semibold text-center">Join an Existing Room</h2>
+            
+            <!-- Available Rooms List -->
+            <div id="availableRoomsSection">
+                <h3 class="text-lg font-medium text-gray-300 mb-2">Available Rooms</h3>
+                <div id="availableRoomsList" class="max-h-40 overflow-y-auto custom-scrollbar space-y-2 p-2 bg-gray-900 rounded-lg border border-gray-700">
+                    <!-- Room items will be injected here by Firestore -->
+                    <p class="text-gray-500 text-center">Loading available rooms...</p>
+                </div>
+            </div>
+
+            <div>
+                <label for="joinRoomNameInput" class="block text-sm font-medium text-gray-300 mb-2">Room Name</label>
+                <input type="text" id="joinRoomNameInput" placeholder="Select from list or enter manually" class="w-full bg-gray-700 border border-gray-600 rounded-lg py-2 px-3 focus:outline-none focus:ring-2 focus:ring-violet-500">
+            </div>
+            <div>
+                <label for="joinRoomKeyInput" class="block text-sm font-medium text-gray-300 mb-2">Room Key (Password)</label>
+                <input type="password" id="joinRoomKeyInput" placeholder="Enter the room password" class="w-full bg-gray-700 border border-gray-600 rounded-lg py-2 px-3 focus:outline-none focus:ring-2 focus:ring-violet-500">
+            </div>
+            <button id="joinRoomBtn" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 rounded-lg">Join Room</button>
+        </div>
+        <p id="setupError" class="text-red-400 text-center text-sm"></p>
+    </div>
+
+    <!-- Main Application Screen -->
+    <div id="mainAppScreen" class="hidden w-full max-w-2xl mx-auto bg-gray-800 rounded-2xl shadow-2xl flex flex-col h-[90vh]">
+        <!-- Header -->
+        <div class="p-4 border-b border-gray-700 flex justify-between items-center">
+            <div>
+                <h1 id="roomNameHeader" class="text-xl font-bold text-violet-400"></h1>
+                <p id="participantsHeader" class="text-gray-400 text-sm"></p>
+            </div>
+            <button id="leaveBtn" class="bg-red-600 hover:bg-red-700 text-white font-semibold py-2 px-4 rounded-lg transition-all">Leave</button>
+        </div>
+
+        <!-- Chat & File Transfer Area -->
+        <div class="flex-grow p-4 flex flex-col min-h-0">
+            <div id="chatWindow" class="flex-grow bg-gray-900 rounded-lg p-4 space-y-4 overflow-y-auto custom-scrollbar mb-4 border border-gray-700">
+                <!-- Messages appear here -->
+            </div>
+            
+            <!-- Input Area -->
+            <div class="flex space-x-2">
+                <input type="text" id="chatInput" placeholder="Type a message..." class="flex-grow bg-gray-700 border border-gray-600 rounded-lg py-2 px-3 focus:outline-none focus:ring-2 focus:ring-violet-500">
+                
+                <input type="file" id="fileInput" class="hidden">
+                <label for="fileInput" id="fileLabel" class="p-2.5 bg-gray-600 hover:bg-gray-700 rounded-lg cursor-pointer transition-colors" title="Select file">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.172 7l-6.586 6.586a2 2 0 102.828 2.828l6.414-6.586a4 4 0 00-5.656-5.656l-6.415 6.585a6 6 0 108.486 8.486L20.5 13"></path></svg>
+                </label>
+
+                <button id="sendBtn" class="bg-violet-600 hover:bg-violet-700 text-white font-semibold py-2 px-4 rounded-lg">Send</button>
+            </div>
+        </div>
+    </div>
+    
+    <!-- File Preview Modal -->
+    <div id="previewModal" class="hidden fixed inset-0 bg-black bg-opacity-75 flex items-center justify-center z-50 p-4">
+        <div class="bg-gray-800 rounded-lg shadow-2xl w-full max-w-4xl h-full max-h-[90vh] flex flex-col">
+            <div class="p-4 border-b border-gray-700 flex justify-between items-center">
+                <h3 id="previewFileName" class="text-lg font-semibold">File Preview</h3>
+                <button id="closePreviewBtn" class="p-2 rounded-full hover:bg-gray-700">&times;</button>
+            </div>
+            <div id="previewContent" class="p-4 flex-grow flex items-center justify-center overflow-auto">
+                <!-- Preview content (img, iframe, etc.) will be injected here -->
+            </div>
+        </div>
+    </div>
+
+
+    <!-- PeerJS Library -->
+    <script src="https://unpkg.com/peerjs@1.5.2/dist/peerjs.min.js"></script>
+    
+    <!-- Firebase Libraries -->
+    <script type="module">
+        // --- Firebase Initialization ---
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, collection, onSnapshot, addDoc, deleteDoc, doc, serverTimestamp, query, orderBy } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // --- DOM Elements ---
+        const setupScreen = document.getElementById('setupScreen');
+        const mainAppScreen = document.getElementById('mainAppScreen');
+        const userNameInput = document.getElementById('userNameInput');
+        const showCreateRoomBtn = document.getElementById('showCreateRoomBtn');
+        const showJoinRoomBtn = document.getElementById('showJoinRoomBtn');
+        const createRoomForm = document.getElementById('createRoomForm');
+        const joinRoomForm = document.getElementById('joinRoomForm');
+        const roomNameInput = document.getElementById('roomNameInput');
+        const roomKeyInput = document.getElementById('roomKeyInput');
+        const maxEntriesInput = document.getElementById('maxEntriesInput');
+        const createRoomBtn = document.getElementById('createRoomBtn');
+        const joinRoomNameInput = document.getElementById('joinRoomNameInput');
+        const joinRoomKeyInput = document.getElementById('joinRoomKeyInput');
+        const joinRoomBtn = document.getElementById('joinRoomBtn');
+        const setupError = document.getElementById('setupError');
+        const roomNameHeader = document.getElementById('roomNameHeader');
+        const participantsHeader = document.getElementById('participantsHeader');
+        const leaveBtn = document.getElementById('leaveBtn');
+        const chatWindow = document.getElementById('chatWindow');
+        const chatInput = document.getElementById('chatInput');
+        const sendBtn = document.getElementById('sendBtn');
+        const fileInput = document.getElementById('fileInput');
+        const fileLabel = document.getElementById('fileLabel');
+        const availableRoomsList = document.getElementById('availableRoomsList');
+        // Preview Modal Elements
+        const previewModal = document.getElementById('previewModal');
+        const previewFileName = document.getElementById('previewFileName');
+        const previewContent = document.getElementById('previewContent');
+        const closePreviewBtn = document.getElementById('closePreviewBtn');
+
+        // --- Global State ---
+        let peer;
+        let myUserName = '';
+        let roomName = '';
+        let roomKey = '';
+        let maxEntries = 8;
+        let isHost = false;
+        let connections = {}; // Key: peerId, Value: { conn: DataConnection, userName: string }
+        let receivedFiles = {}; // Key: fileId, Value: Blob
+        let roomDocId = null; // To store the Firestore document ID for the room
+        
+        // --- Firebase State ---
+        let db, auth;
+        let unsubscribeFromRooms; // To stop listening to Firestore changes
+
+        // --- Firebase Setup ---
+        async function initializeFirebase() {
+            const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+            const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : null;
+            
+            if (!firebaseConfig) {
+                console.error("Firebase config not found.");
+                setupError.textContent = "Could not connect to room service.";
+                return;
+            }
+
+            try {
+                const app = initializeApp(firebaseConfig);
+                db = getFirestore(app);
+                auth = getAuth(app);
+                if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                    await signInWithCustomToken(auth, __initial_auth_token);
+                } else {
+                    await signInAnonymously(auth);
+                }
+                console.log("Firebase authenticated:", auth.currentUser.uid);
+            } catch (error) {
+                console.error("Firebase authentication failed:", error);
+                setupError.textContent = "Authentication with room service failed.";
+            }
+        }
+
+        // --- Firestore Logic ---
+        function getRoomsCollectionRef() {
+            const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+            return collection(db, 'artifacts', appId, 'public', 'data', 'peer-drop-rooms');
+        }
+
+        async function addRoomToFirestore() {
+            if (!db || !auth.currentUser) return;
+            try {
+                const docRef = await addDoc(getRoomsCollectionRef(), {
+                    roomName: roomName,
+                    hostName: myUserName,
+                    createdAt: serverTimestamp()
+                });
+                roomDocId = docRef.id;
+                console.log("Room announced to Firestore with ID:", roomDocId);
+            } catch (error) {
+                console.error("Error adding room to Firestore:", error);
+            }
+        }
+
+        async function removeRoomFromFirestore() {
+            if (!db || !roomDocId) return;
+            try {
+                await deleteDoc(doc(db, getRoomsCollectionRef().path, roomDocId));
+                console.log("Room removed from Firestore.");
+                roomDocId = null;
+            } catch (error) {
+                console.error("Error removing room from Firestore:", error);
+            }
+        }
+        
+        function listenForAvailableRooms() {
+            if (!db || !auth.currentUser) {
+                availableRoomsList.innerHTML = `<p class="text-red-400 text-center">Not connected to room service.</p>`;
+                return;
+            }
+            const q = query(getRoomsCollectionRef(), orderBy("createdAt", "desc"));
+            unsubscribeFromRooms = onSnapshot(q, (snapshot) => {
+                const rooms = [];
+                snapshot.forEach(doc => {
+                    rooms.push({ id: doc.id, ...doc.data() });
+                });
+                renderAvailableRooms(rooms);
+            }, (error) => {
+                console.error("Error listening to rooms:", error);
+                availableRoomsList.innerHTML = `<p class="text-red-400 text-center">Error loading rooms.</p>`;
+            });
+        }
+
+        function renderAvailableRooms(rooms) {
+            availableRoomsList.innerHTML = '';
+            if (rooms.length === 0) {
+                availableRoomsList.innerHTML = `<p class="text-gray-500 text-center">No public rooms available.</p>`;
+                return;
+            }
+            rooms.forEach(room => {
+                const roomEl = document.createElement('div');
+                roomEl.className = 'p-2 bg-gray-700 rounded-md flex justify-between items-center cursor-pointer hover:bg-violet-800 transition-colors';
+                roomEl.innerHTML = `
+                    <div>
+                        <span class="font-semibold">${room.roomName}</span>
+                        <span class="text-xs text-gray-400 block">Hosted by ${room.hostName}</span>
+                    </div>
+                    <button class="text-xs bg-blue-600 hover:bg-blue-700 px-2 py-1 rounded">Select</button>
+                `;
+                roomEl.addEventListener('click', () => {
+                    joinRoomNameInput.value = room.roomName;
+                    joinRoomKeyInput.focus();
+                });
+                availableRoomsList.appendChild(roomEl);
+            });
+        }
+
+        // --- UI Functions ---
+        function displayMessage(data, type) {
+            const { sender, message } = data;
+            const messageDiv = document.createElement('div');
+            const contentDiv = document.createElement('div');
+            
+            contentDiv.classList.add('px-3', 'py-2', 'rounded-lg', 'max-w-xs', 'break-words');
+            
+            if (type === 'system') {
+                messageDiv.classList.add('text-center', 'text-sm', 'text-violet-400', 'my-2');
+                contentDiv.textContent = message;
+                contentDiv.classList.add('inline-block', 'bg-transparent');
+            } else {
+                const senderSpan = document.createElement('div');
+                senderSpan.textContent = sender;
+                senderSpan.classList.add('text-xs', 'font-bold', 'mb-1');
+                contentDiv.textContent = message;
+                
+                if (sender === myUserName) { // Sent by me
+                    messageDiv.classList.add('flex', 'justify-end', 'items-end', 'flex-col');
+                    senderSpan.classList.add('text-violet-300');
+                    contentDiv.classList.add('bg-violet-600');
+                } else { // Received from others
+                    messageDiv.classList.add('flex', 'justify-start', 'items-start', 'flex-col');
+                    senderSpan.classList.add('text-green-300');
+                    contentDiv.classList.add('bg-gray-600');
+                }
+                messageDiv.appendChild(senderSpan);
+            }
+            
+            messageDiv.appendChild(contentDiv);
+            chatWindow.appendChild(messageDiv);
+            chatWindow.scrollTop = chatWindow.scrollHeight;
+        }
+
+        function displayFileMessage(data) {
+            const { sender, file, fileId } = data;
+            const isSentByMe = sender === myUserName;
+            const text = `${file.name} (${(file.size / 1024 / 1024).toFixed(2)} MB)`;
+            
+            const messageDiv = document.createElement('div');
+            messageDiv.className = isSentByMe ? 'flex justify-end' : 'flex justify-start';
+
+            const container = document.createElement('div');
+            container.className = 'max-w-xs';
+
+            const senderSpan = document.createElement('div');
+            senderSpan.textContent = sender;
+            senderSpan.className = `text-xs font-bold mb-1 ${isSentByMe ? 'text-violet-300 text-right' : 'text-green-300'}`;
+            
+            const contentDiv = document.createElement('div');
+            contentDiv.className = `p-3 rounded-lg flex flex-col space-y-2 ${isSentByMe ? 'bg-violet-600' : 'bg-gray-600'}`;
+            
+            const fileInfo = document.createElement('div');
+            fileInfo.className = 'flex items-center space-x-2';
+            const icon = `<svg class="w-6 h-6 inline-block flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>`;
+            fileInfo.innerHTML = `${icon}<span>${text}</span>`;
+
+            const actionsDiv = document.createElement('div');
+            actionsDiv.className = 'flex space-x-2';
+
+            const downloadBtn = document.createElement('button');
+            downloadBtn.textContent = 'Download';
+            downloadBtn.className = 'text-xs bg-green-500 hover:bg-green-600 px-2 py-1 rounded';
+            downloadBtn.onclick = () => downloadFile(fileId, file.name);
+
+            actionsDiv.appendChild(downloadBtn);
+
+            if (['image/jpeg', 'image/png', 'image/gif', 'image/webp', 'application/pdf', 'text/plain'].includes(file.type)) {
+                const previewBtn = document.createElement('button');
+                previewBtn.textContent = 'Preview';
+                previewBtn.className = 'text-xs bg-blue-500 hover:bg-blue-600 px-2 py-1 rounded';
+                previewBtn.onclick = () => previewFile(fileId, file.name, file.type);
+                actionsDiv.appendChild(previewBtn);
+            }
+            
+            contentDiv.appendChild(fileInfo);
+            contentDiv.appendChild(actionsDiv);
+            container.appendChild(senderSpan);
+            container.appendChild(contentDiv);
+            messageDiv.appendChild(container);
+            chatWindow.appendChild(messageDiv);
+            chatWindow.scrollTop = chatWindow.scrollHeight;
+        }
+        
+        function downloadFile(fileId, fileName) {
+            const blob = receivedFiles[fileId];
+            if (!blob) {
+                console.error("File not found for download");
+                return;
+            }
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = fileName;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+        }
+
+        function previewFile(fileId, fileName, fileType) {
+            const blob = receivedFiles[fileId];
+            if (!blob) {
+                console.error("File not found for preview");
+                return;
+            }
+            const url = URL.createObjectURL(blob);
+            previewFileName.textContent = fileName;
+            previewContent.innerHTML = '';
+
+            if (fileType.startsWith('image/')) {
+                const img = document.createElement('img');
+                img.src = url;
+                img.className = 'max-w-full max-h-full object-contain';
+                previewContent.appendChild(img);
+            } else if (fileType === 'application/pdf' || fileType === 'text/plain') {
+                const iframe = document.createElement('iframe');
+                iframe.src = url;
+                iframe.className = 'w-full h-full border-0';
+                previewContent.appendChild(iframe);
+            }
+            previewModal.classList.remove('hidden');
+        }
+        
+        function updateParticipantsList() {
+            const participantCount = Object.keys(connections).length + 1;
+            participantsHeader.textContent = `${participantCount} participant(s) online`;
+        }
+
+        // --- PeerJS & Message Logic ---
+
+        function broadcast(data, excludePeerId = null) {
+            if (isHost) {
+                Object.values(connections).forEach(c => {
+                    if (c.conn.peer !== excludePeerId) {
+                        c.conn.send(data);
+                    }
+                });
+            } else {
+                if (connections.host && connections.host.conn.open) {
+                    connections.host.conn.send(data);
+                }
+            }
+        }
+
+        function initializePeer(id) {
+            peer = new Peer(id);
+            peer.on('open', peerId => {
+                console.log('PeerJS initialized with ID:', peerId);
+                if (unsubscribeFromRooms) unsubscribeFromRooms();
+                setupScreen.classList.add('hidden');
+                mainAppScreen.classList.remove('hidden');
+                roomNameHeader.textContent = `Room: ${roomName}`;
+                updateParticipantsList();
+                if(isHost) {
+                    displayMessage({ message: `Room "${roomName}" created. Share the name and key to invite others.`, sender: 'System' }, 'system');
+                    addRoomToFirestore();
+                }
+            });
+
+            peer.on('connection', conn => {
+                conn.on('open', () => {
+                    conn.on('data', data => {
+                        if (data.type === 'auth') {
+                            if (isHost) {
+                                if (Object.keys(connections).length >= maxEntries - 1) {
+                                    conn.send({ type: 'error', message: 'Room is full.' });
+                                    setTimeout(() => conn.close(), 100);
+                                    return;
+                                }
+                                if (data.key === roomKey) {
+                                    connections[conn.peer] = { conn: conn, userName: data.userName };
+                                    conn.send({ type: 'auth_success', message: 'Welcome to the room!' });
+                                    
+                                    const joinMessage = { type: 'message', payload: { sender: 'System', message: `${data.userName} has joined the room.` } };
+                                    displayMessage(joinMessage.payload, 'system');
+                                    broadcast(joinMessage);
+                                    updateParticipantsList();
+                                    
+                                    setupConnectionListeners(conn);
+                                } else {
+                                    conn.send({ type: 'error', message: 'Invalid room key.' });
+                                    setTimeout(() => conn.close(), 100);
+                                }
+                            }
+                        } else {
+                            // Data from a client to the host
+                            if (isHost) {
+                                // Host displays the message
+                                if (data.type === 'message') displayMessage(data.payload, 'user');
+                                if (data.type === 'file') {
+                                    receivedFiles[data.payload.fileId] = new Blob([data.payload.file.data]);
+                                    displayFileMessage(data.payload);
+                                }
+                                // Host relays to all other clients
+                                broadcast(data, conn.peer);
+                            }
+                        }
+                    });
+                });
+            });
+            peer.on('error', err => {
+                console.error('PeerJS error:', err);
+                setupError.textContent = `Error: ${err.message}. Try a different room name.`;
+            });
+        }
+        
+        function setupConnectionListeners(conn) {
+            conn.on('close', () => {
+                const leavingUserName = connections[conn.peer]?.userName;
+                if (leavingUserName) {
+                    delete connections[conn.peer];
+                    const leaveMessage = { type: 'message', payload: { sender: 'System', message: `${leavingUserName} has left the room.`}};
+                    displayMessage(leaveMessage.payload, 'system');
+                    broadcast(leaveMessage);
+                    updateParticipantsList();
+                }
+            });
+        }
+        
+        // --- Event Handlers ---
+        showCreateRoomBtn.addEventListener('click', () => {
+            createRoomForm.classList.remove('hidden');
+            joinRoomForm.classList.add('hidden');
+            if (unsubscribeFromRooms) unsubscribeFromRooms();
+        });
+
+        showJoinRoomBtn.addEventListener('click', () => {
+            joinRoomForm.classList.remove('hidden');
+            createRoomForm.classList.add('hidden');
+            listenForAvailableRooms();
+        });
+
+        createRoomBtn.addEventListener('click', () => {
+            myUserName = userNameInput.value.trim();
+            roomName = roomNameInput.value.trim();
+            roomKey = roomKeyInput.value.trim();
+            maxEntries = parseInt(maxEntriesInput.value, 10);
+            if (!myUserName || !roomName || !roomKey) {
+                setupError.textContent = 'Please fill in your name, room name, and key.';
+                return;
+            }
+            isHost = true;
+            setupError.textContent = '';
+            initializePeer(roomName);
+        });
+
+        joinRoomBtn.addEventListener('click', () => {
+            myUserName = userNameInput.value.trim();
+            roomName = joinRoomNameInput.value.trim();
+            roomKey = joinRoomKeyInput.value.trim();
+            if (!myUserName || !roomName || !roomKey) {
+                setupError.textContent = 'Please fill in all fields to join.';
+                return;
+            }
+            isHost = false;
+            setupError.textContent = '';
+            
+            peer = new Peer(); 
+            peer.on('open', () => {
+                const conn = peer.connect(roomName, { reliable: true });
+                connections.host = { conn: conn, userName: 'Host' };
+                
+                conn.on('open', () => {
+                    conn.send({ type: 'auth', userName: myUserName, key: roomKey });
+                });
+                
+                conn.on('data', data => {
+                    if (data.type === 'auth_success') {
+                        if (unsubscribeFromRooms) unsubscribeFromRooms();
+                        setupScreen.classList.add('hidden');
+                        mainAppScreen.classList.remove('hidden');
+                        roomNameHeader.textContent = `Room: ${roomName}`;
+                        updateParticipantsList();
+                        displayMessage({ sender: 'System', message: data.message }, 'system');
+                    } else if (data.type === 'error') {
+                        setupError.textContent = `Failed to join: ${data.message}`;
+                        conn.close();
+                    } else if (data.type === 'message') {
+                        displayMessage(data.payload, 'user');
+                    } else if (data.type === 'file') {
+                        receivedFiles[data.payload.fileId] = new Blob([data.payload.file.data]);
+                        displayFileMessage(data.payload);
+                    }
+                });
+
+                conn.on('close', () => {
+                    displayMessage({sender: 'System', message: 'Connection to the host lost.'}, 'system');
+                    leaveBtn.textContent = 'Go Back';
+                });
+            });
+             peer.on('error', err => {
+                console.error('PeerJS error:', err);
+                setupError.textContent = `Error: ${err.message}. Check the room name.`;
+            });
+        });
+
+        sendBtn.addEventListener('click', () => {
+            const message = chatInput.value.trim();
+            if (message) {
+                const data = { type: 'message', payload: { sender: myUserName, message: message } };
+                displayMessage(data.payload, 'user'); // Display own message locally
+                broadcast(data); // Send to network
+                chatInput.value = '';
+            }
+            if (fileInput.files.length > 0) {
+                const file = fileInput.files[0];
+                const reader = new FileReader();
+                reader.onload = (e) => {
+                    const fileId = `${Date.now()}-${Math.random()}`;
+                    const data = {
+                        type: 'file',
+                        payload: {
+                            sender: myUserName,
+                            file: { name: file.name, size: file.size, type: file.type, data: e.target.result },
+                            fileId: fileId
+                        }
+                    };
+                    
+                    receivedFiles[fileId] = new Blob([e.target.result]);
+                    displayFileMessage(data.payload); // Display own file locally
+                    broadcast(data); // Send to network
+                    
+                    fileInput.value = '';
+                    fileLabel.classList.remove('bg-green-600', 'text-white');
+                };
+                reader.readAsArrayBuffer(file);
+            }
+        });
+        
+        chatInput.addEventListener('keydown', e => {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                sendBtn.click();
+            }
+        });
+        
+        fileInput.addEventListener('change', e => {
+            if (e.target.files.length > 0) {
+                fileLabel.classList.add('bg-green-600', 'text-white');
+            } else {
+                fileLabel.classList.remove('bg-green-600', 'text-white');
+            }
+        });
+
+        leaveBtn.addEventListener('click', async () => {
+            if (isHost) {
+                await removeRoomFromFirestore();
+            }
+            if (peer) {
+                peer.destroy();
+            } else {
+                window.location.reload();
+            }
+        });
+        
+        if(peer) {
+            peer.on('destroy', () => {
+                window.location.reload();
+            });
+        }
+
+        window.addEventListener('beforeunload', () => {
+            if (isHost) {
+               removeRoomFromFirestore();
+            }
+        });
+        
+        closePreviewBtn.addEventListener('click', () => {
+            previewModal.classList.add('hidden');
+            previewContent.innerHTML = '';
+        });
+
+        // Initialize Firebase on load
+        initializeFirebase();
+
+    </script>
+</body>
+</html>
+
